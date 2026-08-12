@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vías Bolivia — Sistema de Recaudación Vial v6.5</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2pdf para reportes ejecutivos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Configuración PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#f8fafc">
+    <style>
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        @media print {
+            body { background: white !important; color: black !important; }
+            header, nav, button { display: none !important; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased pb-32 selection:bg-teal-600 selection:text-white">
+
+    <!-- Header Corporativo Superior -->
+    <header class="bg-white/90 backdrop-blur-2xl border-b border-teal-100 sticky top-0 z-50 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3.5">
+                <div class="bg-gradient-to-tr from-teal-600 to-cyan-600 p-2.5 rounded-2xl shadow-md shadow-teal-600/20 text-white font-black text-xl">🛡️</div>
+                <div>
+                    <h1 class="text-xs font-black tracking-widest text-teal-700 uppercase">VÍAS BOLIVIA — NÚCLEO DE OPERACIONES VIALES</h1>
+                    <p class="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Plataforma Inteligente de Recaudación & Auditoría de Turnos</p>
+                </div>
+            </div>
+            <nav class="flex flex-wrap justify-center gap-1.5 bg-teal-50/80 p-1.5 rounded-2xl border border-teal-100/80 shadow-inner">
+                <button onclick="switchTab('registro')" id="btn-registro" class="px-4 py-2 rounded-xl font-black text-xs bg-teal-600 text-white transition shadow-md shadow-teal-600/20">Operación Turnos</button>
+                <button onclick="switchTab('consolidado')" id="btn-consolidado" class="px-4 py-2 rounded-xl font-black text-xs text-slate-600 hover:text-teal-700 transition">Consolidado Día</button>
+                <button onclick="switchTab('historial')" id="btn-historial" class="px-4 py-2 rounded-xl font-black text-xs text-slate-600 hover:text-teal-700 transition">Auditoría / Historial</button>
+                <button onclick="switchTab('reportes')" id="btn-reportes" class="px-4 py-2 rounded-xl font-black text-xs text-slate-600 hover:text-teal-700 transition">Reportes Rango</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+
+        <!-- ================= SECCIÓN 1: OPERACIÓN TURNOS ================= -->
+        <section id="tab-registro" class="tab-content active space-y-6">
+            <!-- Panel de Configuración General -->
+            <div class="bg-white border border-teal-100 p-5 rounded-3xl shadow-xl shadow-teal-950/5 backdrop-blur-xl">
+                <h2 class="text-xs font-black text-teal-700 uppercase tracking-wider mb-3.5 border-b border-slate-100 pb-2.5 flex items-center gap-2">
+                    <span>🏢</span> Parámetros Operativos de la Estación
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-1 gap-4 text-xs font-semibold">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1.5">Fecha de Operación:</label>
+                        <input type="date" id="fecha-dia" class="w-full border border-slate-200 rounded-2xl p-3 bg-white focus:ring-2 focus:ring-teal-600 outline-none text-slate-800 transition shadow-sm">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contenedor Dinámico para los 3 Turnos -->
+            <div id="turnos-container" class="space-y-6"></div>
+
+            <!-- Panel Flotante Global de Cierre -->
+            <div class="bg-gradient-to-r from-teal-700 via-teal-600 to-cyan-700 text-white p-6 rounded-3xl shadow-xl flex flex-col sm:flex-row justify-between items-center gap-4 backdrop-blur-xl">
+                <div class="space-y-0.5">
+                    <span class="text-[10px] uppercase font-black tracking-widest text-teal-100 block">Total Consolidado de la Jornada (3 Turnos)</span>
+                    <span class="text-xs text-teal-50 font-medium">Suma automática en tiempo real de recaudación neta</span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <span id="gran-total-pantalla" class="text-3xl font-black text-white tracking-tight">0.00 Bs</span>
+                </div>
+            </div>
+
+            <!-- Botones de Control Principal -->
+            <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                <button onclick="guardarRegistroDiario()" class="flex-1 bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-black py-4 px-6 rounded-2xl shadow-lg shadow-teal-600/20 transition text-xs uppercase tracking-widest flex items-center justify-center gap-2">
+                    💾 Consolidar y Guardar Jornada en Base Local
+                </button>
+                <button onclick="limpiarFormularioDia()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold py-4 px-6 rounded-2xl shadow-sm border border-rose-200 transition text-xs uppercase tracking-widest">
+                    🗑️ Reiniciar Todo
+                </button>
+            </div>
+        </section>
+
+        <!-- ================= SECCIÓN 2: CONSOLIDADO ================= -->
+        <section id="tab-consolidado" class="tab-content space-y-4">
+            <div class="bg-white border border-teal-100 p-5 rounded-3xl shadow-xl shadow-teal-950/5 flex flex-col sm:flex-row justify-between items-center gap-3 backdrop-blur-xl">
+                <h2 class="text-xs font-black text-teal-700 uppercase tracking-wider flex items-center gap-2">
+                    <span>📊</span> Planilla Consolidada Gerencial
+                </h2>
+                <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                    <label class="text-xs font-bold text-slate-700">Seleccionar Fecha:</label>
+                    <input type="date" id="fecha-consolidado-selector" onchange="cargarConsolidadoDia()" class="border border-slate-200 rounded-2xl p-2.5 text-xs outline-none bg-white font-semibold text-slate-800 shadow-sm">
+                </div>
+            </div>
+
+            <div id="contenedor-resultado-consolidado" class="space-y-4"></div>
+        </section>
+
+        <!-- ================= SECCIÓN 3: HISTORIAL ================= -->
+        <section id="tab-historial" class="tab-content space-y-4">
+            <div class="bg-white border border-teal-100 p-5 rounded-3xl shadow-xl shadow-teal-950/5 flex justify-between items-center backdrop-blur-xl">
+                <h2 class="text-xs font-black text-teal-700 uppercase tracking-wider flex items-center gap-2">
+                    <span>📁</span> Auditoría e Historial de Jornadas
+                </h2>
+                <button onclick="borrarTodoHistorial()" class="text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 px-3.5 py-2 rounded-xl font-bold transition border border-rose-200">Vaciar Base Local</button>
+            </div>
+            <div id="lista-historial" class="space-y-4"></div>
+        </section>
+
+        <!-- ================= SECCIÓN 4: REPORTES ================= -->
+        <section id="tab-reportes" class="tab-content space-y-4">
+            <div class="bg-white border border-teal-100 p-5 rounded-3xl shadow-xl shadow-teal-950/5 space-y-4 backdrop-blur-xl">
+                <h2 class="text-xs font-black text-teal-700 uppercase tracking-wider flex items-center gap-2">
+                    <span>📈</span> Reporte Analítico y Estadístico por Rango
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-semibold">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1.5">Fecha Desde:</label>
+                        <input type="date" id="filtro-desde" class="w-full border border-slate-200 rounded-2xl p-3 outline-none bg-white text-slate-800 shadow-sm">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1.5">Fecha Hasta:</label>
+                        <input type="date" id="filtro-hasta" class="w-full border border-slate-200 rounded-2xl p-3 outline-none bg-white text-slate-800 shadow-sm">
+                    </div>
+                </div>
+                <button onclick="generarReporteFechas()" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-black py-3.5 rounded-2xl shadow-lg shadow-teal-600/20 transition text-xs uppercase tracking-widest">
+                    🔍 Procesar Análisis Acumulado
+                </button>
+            </div>
+
+            <div id="resultado-reporte-fechas" class="space-y-4"></div>
+        </section>
+
+    </main>
+
+    <!-- Modal de Alerta Inteligente por Duplicidad -->
+    <div id="modal-alerta" class="fixed inset-0 bg-slate-900/40 hidden z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white border border-teal-100 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-4">
+            <div class="text-4xl">⚠️</div>
+            <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">¡Conflicto de Series Detectado!</h3>
+            <p id="modal-texto-alerta" class="text-xs text-slate-500 leading-relaxed font-semibold">El rango de boletos ingresado ya se encuentra registrado en otro turno o planilla previa. El sistema evita solapamientos.</p>
+            <button onclick="cerrarAlerta()" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-black py-3 rounded-2xl text-xs uppercase tracking-widest transition">Entendido</button>
+        </div>
+    </div>
+
+    <!-- Script de Lógica Avanzada Consolidada y Optimizada -->
+    <script>
+        let cortesBase = [2, 3, 4, 5, 10, 25, 40];
+        const turnosNombres = ["PRIMER TURNO", "SEGUNDO TURNO", "TERCER TURNO"];
+
+        const hoyIso = new Date().toISOString().split('T')[0];
+        document.getElementById('fecha-dia').value = hoyIso;
+        document.getElementById('fecha-consolidado-selector').value = hoyIso;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderizarEstructuraTurnos();
+        });
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('nav button').forEach(el => {
+                el.classList.remove('bg-teal-600', 'text-white', 'shadow-md', 'shadow-teal-600/20');
+                el.classList.add('text-slate-600');
+            });
+
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+            const activeBtn = document.getElementById(`btn-${tabId}`);
+            activeBtn.classList.add('bg-teal-600', 'text-white', 'shadow-md', 'shadow-teal-600/20');
+            activeBtn.classList.remove('text-slate-600');
+
+            if(tabId === 'historial') cargarHistorial();
+            if(tabId === 'consolidado') cargarConsolidadoDia();
+        }
+
+        function renderizarEstructuraTurnos() {
+            const container = document.getElementById('turnos-container');
+            let html = '';
+
+            turnosNombres.forEach((turno, index) => {
+                let turnoNum = index + 1;
+                html += `
+                <div class="bg-white border border-slate-200/80 rounded-3xl p-5 space-y-4 shadow-xl shadow-slate-200/50 backdrop-blur-xl">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
+                        <h3 class="font-black text-teal-700 text-xs uppercase tracking-wider flex items-center gap-2">
+                            <span>🕒</span> ${turno}
+                        </h3>
+                        <div class="w-full sm:w-auto flex items-center gap-2">
+                            <span class="text-xs font-bold text-slate-600">Recaudador:</span>
+                            <input type="text" id="recaudador-${turnoNum}" placeholder="Nombre del Funcionario" class="border border-slate-300 rounded-2xl p-2.5 text-xs flex-1 sm:w-60 outline-none focus:ring-2 focus:ring-teal-600 bg-white font-semibold text-slate-900 shadow-sm">
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                    <th class="p-3 rounded-l-xl">Del</th>
+                                    <th class="p-3">Al</th>
+                                    <th class="p-3 text-center">Boletos</th>
+                                    <th class="p-3">Corte (Bs)</th>
+                                    <th class="p-3">Total (Bs)</th>
+                                    <th class="p-3 text-center rounded-r-xl">✕</th>
+                                </tr>
+                            </thead>
+                            <tbody id="filas-turno-${turnoNum}" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row justify-between items-center pt-1 gap-3">
+                        <div class="flex items-center gap-2 w-full sm:w-auto">
+                            <input type="number" step="0.5" id="nuevo-corte-${turnoNum}" placeholder="Nuevo corte (Bs)" class="border border-slate-300 rounded-xl p-2.5 text-xs bg-white text-slate-900 outline-none w-36 shadow-sm font-semibold">
+                            <button onclick="añadirNuevoCorte(${turnoNum})" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold px-3.5 py-2.5 rounded-xl text-xs transition shadow-sm">
+                                ➕ Añadir Corte
+                            </button>
+                        </div>
+                        <div class="text-right font-black text-xs text-slate-700">
+                            Total Turno (${turnoNum}): <span id="total-turno-${turnoNum}" class="text-teal-700 text-sm">0.00</span> Bs
+                        </div>
+                    </div>
+                </div>`;
+            });
+            container.innerHTML = html;
+
+            for(let i=1; i<=3; i++) {
+                cortesBase.forEach(corte => agregarFila(i, corte, '', ''));
+            }
+        }
+
+        function añadirNuevoCorte(turnoNum) {
+            const inputCorte = document.getElementById(`nuevo-corte-${turnoNum}`);
+            const valor = parseFloat(inputCorte.value);
+            if(isNaN(valor) || valor <= 0) {
+                alert('Ingrese un valor de corte válido.');
+                return;
+            }
+            if(!cortesBase.includes(valor)) {
+                cortesBase.push(valor);
+                cortesBase.sort((a, b) => a - b);
+            }
+            inputCorte.value = '';
+            
+            agregarFila(turnoNum, valor, '', '');
+            ordenarFilasPorCorte(turnoNum);
+        }
+
+        function ordenarFilasPorCorte(turnoNum) {
+            const tbody = document.getElementById(`filas-turno-${turnoNum}`);
+            if(!tbody) return;
+            const filas = Array.from(tbody.querySelectorAll('tr'));
+            
+            filas.sort((a, b) => {
+                const corteA = parseFloat(a.querySelector('.corte-input').value) || 0;
+                const corteB = parseFloat(b.querySelector('.corte-input').value) || 0;
+                return corteA - corteB;
+            });
+
+            filas.forEach(tr => tbody.appendChild(tr));
+        }
+
+        function agregarFila(turnoNum, corteDefault = '', delDefault = '', alDefault = '') {
+            const tbody = document.getElementById(`filas-turno-${turnoNum}`);
+            if(!tbody) return;
+            const rowId = 'row_' + Math.random().toString(36).substr(2, 9);
+            
+            const tr = document.createElement('tr');
+            tr.id = rowId;
+            tr.className = "hover:bg-slate-50 transition";
+            tr.innerHTML = `
+                <td class="p-2.5"><input type="number" value="${delDefault}" oninput="calcularFila('${rowId}', ${turnoNum})" class="w-24 border border-slate-300 rounded-xl p-2.5 text-xs outline-none font-semibold bg-white text-slate-900 shadow-sm focus:ring-2 focus:ring-teal-600 del-input"></td>
+                <td class="p-2.5"><input type="number" value="${alDefault}" oninput="calcularFila('${rowId}', ${turnoNum})" class="w-24 border border-slate-300 rounded-xl p-2.5 text-xs outline-none font-semibold bg-white text-slate-900 shadow-sm focus:ring-2 focus:ring-teal-600 al-input"></td>
+                <td class="p-2.5 text-center font-black cantidad-cell text-slate-700 bg-slate-50/50">0</td>
+                <td class="p-2.5"><input type="number" step="0.5" value="${corteDefault}" oninput="calcularFila('${rowId}', ${turnoNum})" class="w-24 border border-slate-300 rounded-xl p-2.5 text-xs outline-none font-semibold bg-white text-slate-900 shadow-sm focus:ring-2 focus:ring-teal-600 corte-input"></td>
+                <td class="p-2.5 font-black total-cell text-teal-700 bg-teal-50/30">0.00</td>
+                <td class="p-2.5 text-center">
+                    <button onclick="eliminarFila('${rowId}', ${turnoNum})" class="text-rose-500 hover:text-rose-700 font-bold px-2.5 py-1">✕</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+            ordenarFilasPorCorte(turnoNum);
+            
+            if(delDefault !== '' && alDefault !== '') {
+                calcularFila(rowId, turnoNum);
+            }
+        }
+
+        function eliminarFila(rowId, turnoNum) {
+            const row = document.getElementById(rowId);
+            if(row) row.remove();
+            recalcularTotalTurno(turnoNum);
+        }
+
+        function calcularFila(rowId, turnoNum) {
+            const row = document.getElementById(rowId);
+            if(!row) return;
+            const delVal = parseInt(row.querySelector('.del-input').value);
+            const alVal = parseInt(row.querySelector('.al-input').value);
+            const corteVal = parseFloat(row.querySelector('.corte-input').value) || 0;
+
+            const cantidadCell = row.querySelector('.cantidad-cell');
+            const totalCell = row.querySelector('.total-cell');
+
+            if (!isNaN(delVal) && !isNaN(alVal) && alVal >= delVal) {
+                if (verificarDuplicidadGlobal(delVal, alVal, rowId)) {
+                    row.querySelector('.del-input').value = '';
+                    row.querySelector('.al-input').value = '';
+                    cantidadCell.textContent = '0';
+                    totalCell.textContent = '0.00';
+                    recalcularTotalTurno(turnoNum);
+                    return;
+                }
+
+                const cantidad = (alVal - delVal) + 1;
+                const total = cantidad * corteVal;
+                cantidadCell.textContent = cantidad;
+                totalCell.textContent = total.toFixed(2);
+            } else {
+                cantidadCell.textContent = '0';
+                totalCell.textContent = '0.00';
+            }
+            recalcularTotalTurno(turnoNum);
+        }
+
+        function verificarDuplicidadGlobal(del, al, currentRowId) {
+            let duplicado = false;
+
+            for(let t=1; t<=3; t++) {
+                const tbody = document.getElementById(`filas-turno-${t}`);
+                if(!tbody) continue;
+                tbody.querySelectorAll('tr').forEach(tr => {
+                    if(tr.id !== currentRowId && tr.id !== '') {
+                        const dInput = parseInt(tr.querySelector('.del-input').value);
+                        const aInput = parseInt(tr.querySelector('.al-input').value);
+                        if(!isNaN(dInput) && !isNaN(aInput)) {
+                            if(!(al < dInput || del > aInput)) duplicado = true;
+                        }
+                    }
+                });
+            }
+
+            const fechaActual = document.getElementById('fecha-dia').value;
+            const historial = JSON.parse(localStorage.getItem('vias_bolivia_registros') || '[]');
+            historial.forEach(reg => {
+                if(reg.fecha === fechaActual && reg.editandoId !== reg.id) {
+                    reg.turnos.forEach(tu => {
+                        tu.detalles.forEach(det => {
+                            if(!(al < det.del || del > det.al)) duplicado = true;
+                        });
+                    });
+                }
+            });
+
+            if(duplicado) {
+                document.getElementById('modal-alerta').classList.remove('hidden');
+                return true;
+            }
+            return false;
+        }
+
+        function cerrarAlerta() {
+            document.getElementById('modal-alerta').classList.add('hidden');
+        }
+
+        function recalcularTotalTurno(turnoNum) {
+            let totalTurno = 0;
+            const tbody = document.getElementById(`filas-turno-${turnoNum}`);
+            if(!tbody) return;
+            tbody.querySelectorAll('tr').forEach(tr => {
+                const val = parseFloat(tr.querySelector('.total-cell').textContent) || 0;
+                totalTurno += val;
+            });
+            const spanTurno = document.getElementById(`total-turno-${turnoNum}`);
+            if(spanTurno) spanTurno.textContent = totalTurno.toFixed(2);
+            recalcularGranTotalGeneral();
+        }
+
+        function recalcularGranTotalGeneral() {
+            let granTotal = 0;
+            for(let i=1; i<=3; i++) {
+                const spanTurno = document.getElementById(`total-turno-${i}`);
+                granTotal += parseFloat(spanTurno ? spanTurno.textContent : '0') || 0;
+            }
+            const pantalla = document.getElementById('gran-total-pantalla');
+            if(pantalla) pantalla.textContent = granTotal.toFixed(2) + " Bs";
+        }
+
+        function guardarRegistroDiario() {
+            const fecha = document.getElementById('fecha-dia').value;
+
+            if(!fecha) {
+                alert('Debe especificar una fecha válida.');
+                return;
+            }
+
+            let turnosData = [];
+            let granTotalDia = 0;
+            let totalBoletosDia = 0;
+
+            for(let i=1; i<=3; i++) {
+                const recInput = document.getElementById(`recaudador-${i}`);
+                const recaudador = recInput ? recInput.value.trim() || 'Sin Asignar' : 'Sin Asignar';
+                const totalValElem = document.getElementById(`total-turno-${i}`);
+                const totalVenta = parseFloat(totalValElem ? totalValElem.textContent : '0') || 0;
+                
+                let detalles = [];
+                let boletosTurno = 0;
+                const tbody = document.getElementById(`filas-turno-${i}`);
+                if(tbody) {
+                    tbody.querySelectorAll('tr').forEach(tr => {
+                        const cantElem = tr.querySelector('.cantidad-cell');
+                        const cant = parseInt(cantElem ? cantElem.textContent : '0') || 0;
+                        if(cant > 0) {
+                            boletosTurno += cant;
+                            const delElem = tr.querySelector('.del-input');
+                            const alElem = tr.querySelector('.al-input');
+                            const corteElem = tr.querySelector('.corte-input');
+                            const totalElem = tr.querySelector('.total-cell');
+
+                            detalles.push({
+                                del: parseInt(delElem ? delElem.value : '0') || 0,
+                                al: parseInt(alElem ? alElem.value : '0') || 0,
+                                cantidad: cant,
+                                corte: parseFloat(corteElem ? corteElem.value : '0') || 0,
+                                total: parseFloat(totalElem ? totalElem.textContent : '0') || 0
+                            });
+                        }
+                    });
+                }
+
+                turnosData.push({
+                    turnoNum: i,
+                    recaudador,
+                    totalVenta,
+                    boletosTurno,
+                    detalles
+                });
+
+                granTotalDia += totalVenta;
+                totalBoletosDia += boletosTurno;
+            }
+
+            const registroCompleto = {
+                id: 'REG_' + Date.now(),
+                fecha,
+                turnos: turnosData,
+                granTotal: granTotalDia,
+                totalBoletos: totalBoletosDia
+            };
+
+            let historial = JSON.parse(localStorage.getItem('vias_bolivia_registros') || '[]');
+            historial = historial.filter(r => r.fecha !== fecha);
+            historial.push(registroCompleto);
+            localStorage.setItem('vias_bolivia_registros', JSON.stringify(historial));
+
+            alert('¡Jornada consolidada con éxito!');
+            document.getElementById('fecha-consolidado-selector').value = fecha;
+            switchTab('consolidado');
+        }
+
+        function limpiarFormularioDia() {
+            if(confirm('¿Desea vaciar los campos actuales de la pantalla?')) {
+                renderizarEstructuraTurnos();
+            }
+        }
+
+        function cargarConsolidadoDia() {
+            const selector = document.getElementById('fecha-consolidado-selector');
+            const fechaSel = selector ? selector.value : hoyIso;
+            const historial = JSON.parse(localStorage.getItem('vias_bolivia_registros') || '[]');
+            const reg = historial.find(r => r.fecha === fechaSel);
+            const contenedor = document.getElementById('contenedor-resultado-consolidado');
+            if(!contenedor) return;
+
+            if(!reg) {
+                contenedor.innerHTML = `<div class="bg-white border border-slate-200 p-6 rounded-3xl text-center text-slate-500 text-xs font-semibold shadow-sm">No se encontraron registros consolidados para la fecha: <b>${fechaSel}</b>.</div>`;
+                return;
+            }
+
+            let html = `
+            <div class="bg-white text-slate-800 rounded-3xl shadow-2xl p-6 space-y-6 border border-slate-200" id="seccion-consolidado-imprimible">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-200 pb-4 gap-2">
+                    <div>
+                        <h3 class="font-black text-teal-800 text-sm uppercase tracking-wider">VÍAS BOLIVIA — REPORTE OFICIAL CONSOLIDADO</h3>
+                        <p class="text-xs text-slate-500 font-bold">Fecha: ${reg.fecha}</p>
+                    </div>
+                    <div class="flex items-center gap-2 no-print">
+                        <button onclick="habilitarEdicionConsolidado('${reg.fecha}')" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-black px-4 py-3 rounded-2xl shadow-md transition flex items-center gap-2 uppercase tracking-wider">
+                            ✏️ Editar Turnos
+                        </button>
+                        <button onclick="descargarPDFConsolidado()" class="bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-black px-4 py-3 rounded-2xl shadow-md transition flex items-center gap-2 uppercase tracking-wider">
+                            📥 PDF Oficial
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <span class="text-[10px] text-teal-700 font-black uppercase tracking-wider">Total Boletos Vendidos</span>
+                        <p class="text-xl font-black text-slate-900">${reg.totalBoletos} boletos</p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <span class="text-[10px] text-emerald-700 font-black uppercase tracking-wider">Recaudación 3 Turnos</span>
+                        <p class="text-xl font-black text-emerald-800">${reg.granTotal.toFixed(2)} Bs</p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <span class="text-[10px] text-slate-600 font-black uppercase tracking-wider">Estado de Jornada</span>
+                        <p class="text-xl font-black text-slate-800">Cerrada OK</p>
+                    </div>
+                </div>
+
+                <div class="space-y-4">`;
+
+            reg.turnos.forEach(t => {
+                html += `
+                <div class="bg-slate-50/80 p-4.5 rounded-2xl border border-slate-200 space-y-3">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center text-xs font-bold text-slate-700 border-b border-slate-200 pb-2 gap-1">
+                        <span>TURNO ${t.turnoNum} — RECAUDADOR: <span class="text-teal-800 font-black">${t.recaudador}</span></span>
+                        <span class="bg-teal-100 text-teal-900 px-3 py-1 rounded-xl font-black">Venta Total: ${t.totalVenta.toFixed(2)} Bs</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="text-slate-700 bg-slate-200/80 font-bold">
+                                    <th class="p-2.5 border border-slate-300 rounded-l-lg">Del</th>
+                                    <th class="p-2.5 border border-slate-300">Al</th>
+                                    <th class="p-2.5 border border-slate-300">Cantidad</th>
+                                    <th class="p-2.5 border border-slate-300">Corte</th>
+                                    <th class="p-2.5 border border-slate-300 rounded-r-lg">Total (Bs)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${t.detalles.map(d => `
+                                    <tr>
+                                        <td class="p-2.5 border border-slate-200 font-semibold bg-white">${d.del}</td>
+                                        <td class="p-2.5 border border-slate-200 font-semibold bg-white">${d.al}</td>
+                                        <td class="p-2.5 border border-slate-200 font-bold bg-slate-50">${d.cantidad}</td>
+                                        <td class="p-2.5 border border-slate-200 font-semibold bg-white">${d.corte}</td>
+                                        <td class="p-2.5 border border-slate-200 font-black text-teal-800 bg-teal-50/40">${d.total.toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                    <!-- Sumatoria específica por turno -->
+                    <div class="flex justify-between items-center bg-teal-50/60 p-3 rounded-xl border border-teal-100 text-xs font-bold text-teal-900">
+                        <span>Resumen Turno ${t.turnoNum}:</span>
+                        <span>Boletos Vendidos: <b class="text-teal-950">${t.boletosTurno}</b> | Total Recaudado: <b class="text-teal-950">${t.totalVenta.toFixed(2)} Bs</b></span>
+                    </div>
+                </div>`;
+            });
+
+            // Resumen Global Final Añadido
+            html += `
+                </div>
+                <div class="bg-gradient-to-r from-teal-700 to-cyan-700 text-white p-5 rounded-2xl shadow-md flex flex-col sm:flex-row justify-between items-center gap-3">
+                    <div>
+                        <span class="text-[10px] font-black uppercase tracking-widest text-teal-100 block">Resumen Consolidado Final de la Jornada</span>
+                        <p class="text-xs text-slate-100 font-semibold">Total general acumulado de los 3 turnos operativos</p>
+                    </div>
+                    <div class="text-right flex items-center gap-6">
+                        <div>
+                            <span class="text-[10px] uppercase font-bold text-teal-200 block">Total Boletos</span>
+                            <span class="text-lg font-black text-white">${reg.totalBoletos}</span>
+                        </div>
+                        <div class="border-l border-teal-500/50 pl-6">
+                            <span class="text-[10px] uppercase font-bold text-teal-200 block">Total Recaudado</span>
+                            <span class="text-xl font-black text-white">${reg.granTotal.toFixed(2)} Bs</span>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+
+            contenedor.innerHTML = html;
+        }
+
+        function habilitarEdicionConsolidado(fecha) {
+            const historial = JSON.parse(localStorage.getItem('vias_bolivia_registros') || '[]');
+            const reg = historial.find(r => r.fecha === fecha);
+            if(!reg) return;
+
+            switchTab('registro');
+            document.getElementById('fecha-dia').value = reg.fecha;
+
+            const container = document.getElementById('turnos-container');
+            let html = '';
+
+            reg.turnos.forEach((t) => {
+                let turnoNum = t.turnoNum;
+                html += `
+                <div class="bg-white border border-slate-200/80 rounded-3xl p-5 space-y-4 shadow-xl shadow-slate-200/50 backdrop-blur-xl">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
+                        <h3 class="font-black text-teal-700 text-xs uppercase tracking-wider flex items-center gap-2">
+                            <span>🕒</span> ${turnosNombres[turnoNum - 1]} (Editando)
+                        </h3>
+                        <div class="w-full sm:w-auto flex items-center gap-2">
+                            <span class="text-xs font-bold text-slate-600">Recaudador:</span>
+                            <input type="text" id="recaudador-${turnoNum}" value="${t.recaudador}" class="border border-slate-300 rounded-2xl p-2.5 text-xs flex-1 sm:w-60 outline-none focus:ring-2 focus:ring-teal-600 bg-white font-semibold text-slate-900 shadow-sm">
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                    <th class="p-3 rounded-l-xl">Del</th>
+                                    <th class="p-3">Al</th>
+                                    <th class="p-3 text-center">Boletos</th>
+                                    <th class="p-3">Corte (Bs)</th>
+                                    <th class="p-3">Total (Bs)</th>
+                                    <th class="p-3 text-center rounded-r-xl">✕</th>
+                                </tr>
+                            </thead>
+                            <tbody id="filas-turno-${turnoNum}" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row justify-between items-center pt-1 gap-3">
+                        <div class="flex items-center gap-2 w-full sm:w-auto">
+                            <input type="number" step="0.5" id="nuevo-corte-${turnoNum}" placeholder="Nuevo corte (Bs)" class="border border-slate-300 rounded-xl p-2.5 text-xs bg-white text-slate-900 outline-none w-36 shadow-sm font-semibold">
+                            <button onclick="añadirNuevoCorte(${turnoNum})" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold px-3.5 py-2.5 rounded-xl text-xs transition shadow-sm">
+                                ➕ Añadir Corte
+                            </button>
+                        </div>
+                        <div class="text-right font-black text-xs text-slate-700">
+                            Total Turno (${turnoNum}): <span id="total-turno-${turnoNum}" class="text-teal-700 text-sm">0.00</span> Bs
+                        </div>
+                    </div>
+                </div>`;
+            });
+            container.innerHTML = html;
+
+            reg.turnos.forEach(t => {
+                const turnoNum = t.turnoNum;
+                if(t.detalles && t.detalles.length > 0) {
+                    t.detalles.forEach(d => {
+                        agregarFila(turnoNum, d.corte, d.del, d.al);
+                    });
+                } else {
+                    cortesBase.forEach(corte => agregarFila(turnoNum, corte, '', ''));
+                }
+                recalcularTotalTurno(turnoNum);
+            });
+        }
+
+        function descargarPDFConsolidado() {
+            const elemento = document.getElementById('seccion-consolidado-imprimible');
+            const selector = document.getElementById('fecha-consolidado-selector');
+            const fechaSel = selector ? selector.value : hoyIso;
+            const opciones = {
+                margin:       10,
+                filename:     `Vias_Bolivia_Consolidado_${fechaSel}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true, scrollY: 0 },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            html2pdf().set(opciones).from(elemento).save();
+        }
+
+        function cargarHistorial() {
+            const contenedor = document.getElementById('lista-historial');
+            if(!contenedor) return;
+            const historial = JSON.parse(localStorage.getItem('vias_bolivia_registros') || '[]');
+
+            if(historial.length === 0) {
+                contenedor.innerHTML = `<div class="bg-white border border-slate-200 p-6 rounded-3xl text-center text-slate-500 text-xs font-semibold shadow-sm">No existen jornadas registradas en la base de datos local.</div>`;
+                return;
+            }
+
+            historial.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+
+            let html = '';
+            historial.forEach(reg => {
+                html += `
+                <div class="bg-white border border-slate-200 p-5 rounded-3xl shadow-xl shadow-slate-200/50 space-y-3 backdrop-blur-xl">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-100 pb-3 gap-2">
+                        <div>
+                            <span class="text-[10px] font-black uppercase tracking-widest text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-100">${reg.id}</span>
+                            <h4 class="font-black text-slate-800 text-sm mt-1.5">Fecha de Operación: ${reg.fecha}</h4>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xs font-black text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100">Total: ${reg.granTotal.toFixed(2)} Bs</span>
+                            <button onclick="verDesdeHistorial('${reg.fecha}')" class="bg-teal-600 hover:bg-teal-700 text-white font-black px-3.5 py-2 rounded-xl text-xs transition shadow-sm">Ver Detalle</button>
+                            <button onclick="eliminarRegistroHistorial('${reg.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold px-3 py-2 rounded-xl text-xs transition border border-rose-200">Eliminar</button>
+                        </div>
+                    </div>
+                    <div class="text-xs text-slate-500 font-semibold grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>Boletos Totales: <span class="text-slate-800 font-bold">${reg.totalBoletos}</span></div>
+                        <div>Turnos Registrados: <span class="text-slate-800 font-bold">${reg.turnos.length}</span></div>
+                        <div>Estado: <span class="text-teal-700 font-bold">Completado / Auditoría OK</span></div>
+                    </div>
+                </div>`;
+            });
+            contenedor.innerHTML = html;
+        }
+
+        function verDesdeHistorial(fecha) {
+            const selector = document.getElementById('fecha-consolidado-selector');
+            if(selector) selector.value = fecha;
+            switchTab('consolidado');
+        }
+
+        function eliminarRegistroHistorial(id) {
+            if(confirm('¿Está seguro de eliminar esta jornada del historial de auditoría?')) {
+                let historial = JSON.parse(localStorage.getItem('vias_bolivia_registros') || '[]');
+                historial = historial.filter(r => r.id !== id);
+                localStorage.setItem('vias_bolivia_registros', JSON.stringify(historial));
+                cargarHistorial();
+            }
+        }
+
+        function borrarTodoHistorial() {
+            if(confirm('⚠️ ADVERTENCIA: ¿Desea vaciar completamente toda la base de datos local de Vías Bolivia? Esta acción no se puede deshacer.')) {
+                localStorage.removeItem('vias_bolivia_registros');
+                cargarHistorial();
+                alert('Base de datos local vaciada con éxito.');
+            }
+        }
+
+        function generarReporteFechas() {
+            const desdeElem = document.getElementById('filtro-desde');
+            const hastaElem = document.getElementById('filtro-hasta');
+            const contenedor = document.getElementById('resultado-reporte-fechas');
+            if(!contenedor || !desdeElem || !hastaElem) return;
+
+            const desde = desdeElem.value;
+            const hasta = hastaElem.value;
+
+            if(!desde || !hasta) {
+                alert('Debe seleccionar ambas fechas (Desde / Hasta) para procesar el análisis.');
+                return;
+            }
+
+            const historial = JSON.parse(localStorage.getItem('vias_bolivia_registros') || '[]');
+            const filtrados = historial.filter(r => r.fecha >= desde && r.fecha <= hasta);
+
+            if(filtrados.length === 0) {
+                contenedor.innerHTML = `<div class="bg-white border border-slate-200 p-6 rounded-3xl text-center text-slate-500 text-xs font-semibold shadow-sm">No se registran operaciones en el rango de fechas seleccionado.</div>`;
+                return;
+            }
+
+            let acumuladoRecaudacion = 0;
+            let acumuladoBoletos = 0;
+
+            filtrados.forEach(r => {
+                acumuladoRecaudacion += r.granTotal;
+                acumuladoBoletos += r.totalBoletos;
+            });
+
+            let html = `
+            <div class="bg-white border border-slate-200 p-6 rounded-3xl shadow-xl space-y-6 backdrop-blur-xl">
+                <div class="border-b border-slate-100 pb-3">
+                    <h3 class="font-black text-teal-800 text-xs uppercase tracking-wider">Reporte Analítico por Rango</h3>
+                    <p class="text-xs text-slate-500 font-semibold mt-0.5">Período evaluado: Del ${desde} al ${hasta}</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <span class="text-[10px] text-teal-700 font-black uppercase tracking-wider">Jornadas Analizadas</span>
+                        <p class="text-xl font-black text-slate-900">${filtrados.length} días</p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <span class="text-[10px] text-emerald-700 font-black uppercase tracking-wider">Recaudación Acumulada</span>
+                        <p class="text-xl font-black text-emerald-800">${acumuladoRecaudacion.toFixed(2)} Bs</p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <span class="text-[10px] text-cyan-700 font-black uppercase tracking-wider">Boletos Totales</span>
+                        <p class="text-xl font-black text-cyan-900">${acumuladoBoletos} boletos</p>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                <th class="p-3 rounded-l-xl">Fecha</th>
+                                <th class="p-3 text-center">Turnos Cerrados</th>
+                                <th class="p-3 text-center">Boletos</th>
+                                <th class="p-3 text-right rounded-r-xl">Total (Bs)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${filtrados.map(f => `
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="p-3 font-semibold text-slate-800">${f.fecha}</td>
+                                    <td class="p-3 text-center font-bold text-slate-600">${f.turnos.length}</td>
+                                    <td class="p-3 text-center font-bold text-slate-600">${f.totalBoletos}</td>
+                                    <td class="p-3 text-right font-black text-teal-700">${f.granTotal.toFixed(2)} Bs</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>`;
+
+            contenedor.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
